@@ -92,6 +92,7 @@ jobs:
           printf '#!/bin/sh\nexit 0\n' > bin/soong_zip
           chmod +x bin/soong_zip
           export PATH="$PWD/bin:$PATH"
+          : > common/.scmversion
           BUILD_CONFIG=common/build.config.gki.aarch64 \
           BUILD_CONFIG_FRAGMENTS=configs/gki-build.fragment \
           build/build.sh
