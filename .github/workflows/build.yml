@@ -49,29 +49,48 @@ jobs:
         run: |
           CLANG_DIR=prebuilts-master/clang/host/linux-x86/clang-r416183b
           mkdir -p "$CLANG_DIR"
-          curl -fsSL 'https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-12.0.0_r1/clang-r416183b.tar.gz' \
-            | tar -xz -C "$CLANG_DIR"
+          curl -fL --retry 8 --retry-delay 5 --retry-all-errors \
+            -o /tmp/clang.tar.gz \
+            'https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-12.0.0_r1/clang-r416183b.tar.gz'
+          tar -xzf /tmp/clang.tar.gz -C "$CLANG_DIR"
           "$CLANG_DIR/bin/clang" --version | head -2
 
       - name: Fetch kernel source (android12-5.10-2026-10_r2)
         run: |
-          git clone --depth=1 --branch android12-5.10-2026-10_r2 \
-            https://android.googlesource.com/kernel/common common
+          for i in 1 2 3 4 5; do
+            rm -rf common
+            if git clone --depth=1 --branch android12-5.10-2026-10_r2 \
+                 https://android.googlesource.com/kernel/common common; then break; fi
+            echo "kernel clone attempt $i failed; retrying"; sleep 15
+          done
+          test -d common/.git
           test "$(git -C common rev-parse HEAD)" = "ca85c2b73fa02d0b25a29780cb6c92d6b47606f8"
           git -C common log -1 --oneline
 
       - name: Fetch SukiSU-Nova
         run: |
-          git clone --depth=1 --branch builtin-new \
-            https://github.com/SukiSU-Nova/SukiSU-Nova third_party/SukiSU-Nova
-          git -C third_party/SukiSU-Nova fetch --depth=1 origin 5a3ec4145059ed2c4f22c70a16a28a616e104c33
+          for i in 1 2 3 4 5; do
+            rm -rf third_party/SukiSU-Nova
+            if git clone --depth=1 --branch builtin-new \
+                 https://github.com/SukiSU-Nova/SukiSU-Nova third_party/SukiSU-Nova; then break; fi
+            echo "SukiSU clone attempt $i failed; retrying"; sleep 10
+          done
+          test -d third_party/SukiSU-Nova/.git
+          for i in 1 2 3 4 5; do
+            if git -C third_party/SukiSU-Nova fetch --depth=1 origin 5a3ec4145059ed2c4f22c70a16a28a616e104c33; then break; fi
+            echo "SukiSU fetch attempt $i failed; retrying"; sleep 10
+          done
           git -C third_party/SukiSU-Nova checkout --detach FETCH_HEAD
           test "$(git -C third_party/SukiSU-Nova rev-parse HEAD)" = "5a3ec4145059ed2c4f22c70a16a28a616e104c33"
 
       - name: Fetch Android build repo
         run: |
-          git clone --depth=1 --branch master-kernel-build-2022 \
-            https://android.googlesource.com/kernel/build build
+          for i in 1 2 3 4 5; do
+            rm -rf build
+            if git clone --depth=1 --branch master-kernel-build-2022 \
+                 https://android.googlesource.com/kernel/build build; then break; fi
+            echo "build repo clone attempt $i failed; retrying"; sleep 15
+          done
           test -x build/build.sh
 
       - name: Apply SUSFS + KSU patch
