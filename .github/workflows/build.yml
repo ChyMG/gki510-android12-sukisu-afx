@@ -86,7 +86,7 @@ jobs:
             commit --no-gpg-sign -m "apply SukiSU-Nova + SUSFS"
           git status --porcelain
 
-      - name: Build Image (Full LTO + BTF)
+      - name: Build Image + modules (ThinLTO + BTF)
         run: |
           mkdir -p bin
           printf '#!/bin/sh\nexit 0\n' > bin/soong_zip
