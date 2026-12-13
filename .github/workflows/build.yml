@@ -1,0 +1,106 @@
+name: Build GKI 5.10.269 (SukiSU + SUSFS + KPM)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo swapoff -a || true
+          sudo rm -rf /swapfile /swap.img || true
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift \
+            /usr/lib/jvm /usr/local/.ghcup /usr/share/miniconda /var/lib/docker \
+            /var/lib/containerd /opt/az /usr/local/aws-cli || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev libncurses-dev \
+            python3 python-is-python3 rsync cpio kmod lz4 zstd xz-utils \
+            git curl ca-certificates dwarves
+          pahole --version
+
+      - name: Download clang r416183b
+        run: |
+          CLANG_DIR=prebuilts-master/clang/host/linux-x86/clang-r416183b
+          mkdir -p "$CLANG_DIR"
+          curl -fsSL 'https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-12.0.0_r1/clang-r416183b.tar.gz' \
+            | tar -xz -C "$CLANG_DIR"
+          "$CLANG_DIR/bin/clang" --version | head -2
+
+      - name: Fetch kernel source (android12-5.10-2026-10_r2)
+        run: |
+          git clone --depth=1 --branch android12-5.10-2026-10_r2 \
+            https://android.googlesource.com/kernel/common common
+          test "$(git -C common rev-parse HEAD)" = "ca85c2b73fa02d0b25a29780cb6c92d6b47606f8"
+          git -C common log -1 --oneline
+
+      - name: Fetch SukiSU-Nova
+        run: |
+          git clone --depth=1 --branch builtin-new \
+            https://github.com/SukiSU-Nova/SukiSU-Nova third_party/SukiSU-Nova
+          git -C third_party/SukiSU-Nova fetch --depth=1 origin 5a3ec4145059ed2c4f22c70a16a28a616e104c33
+          git -C third_party/SukiSU-Nova checkout --detach FETCH_HEAD
+          test "$(git -C third_party/SukiSU-Nova rev-parse HEAD)" = "5a3ec4145059ed2c4f22c70a16a28a616e104c33"
+
+      - name: Fetch Android build repo
+        run: |
+          git clone --depth=1 --branch master-kernel-build-2022 \
+            https://android.googlesource.com/kernel/build build
+          test -x build/build.sh
+
+      - name: Apply SUSFS + KSU patch
+        run: |
+          cd common
+          git apply --check ../patches/kernel-susfs.patch
+          git apply ../patches/kernel-susfs.patch
+          ln -sfn ../../third_party/SukiSU-Nova/kernel drivers/kernelsu
+          test -f drivers/kernelsu/Kconfig
+          git add -A
+          git -c user.name="ci" -c user.email="ci@localhost" \
+            commit --no-gpg-sign -m "apply SukiSU-Nova + SUSFS"
+          git status --porcelain
+
+      - name: Build Image (Full LTO + BTF)
+        run: |
+          mkdir -p bin
+          printf '#!/bin/sh\nexit 0\n' > bin/soong_zip
+          chmod +x bin/soong_zip
+          export PATH="$PWD/bin:$PATH"
+          BUILD_CONFIG=common/build.config.gki.aarch64 \
+          BUILD_CONFIG_FRAGMENTS=configs/gki-build.fragment \
+          build/build.sh
+
+      - name: Collect artifacts
+        run: |
+          OUT=out/android12-5.10/common
+          mkdir -p artifact
+          cp "$OUT/arch/arm64/boot/Image" artifact/Image
+          cp "$OUT/System.map" artifact/System.map
+          cp "$OUT/.config" artifact/config
+          ls -lh artifact
+          grep -E '^CONFIG_(LOCALVERSION|DEBUG_INFO_BTF|LTO_CLANG_FULL|LTO_CLANG_THIN|CFI_CLANG|KSU|KSU_SUSFS|KPM)=' "$OUT/.config"
+
+      - name: Upload Image
+        uses: actions/upload-artifact@v4
+        with:
+          name: gki-5.10.269-AFX-android12-Image
+          path: artifact/*
+          if-no-files-found: error
+          retention-days: 30
