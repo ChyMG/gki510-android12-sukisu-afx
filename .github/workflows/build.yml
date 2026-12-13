@@ -99,10 +99,15 @@ jobs:
       - name: Collect artifacts
         run: |
           OUT=out/android12-5.10/common
+          STAGE=out/android12-5.10/staging
           mkdir -p artifact
           cp "$OUT/arch/arm64/boot/Image" artifact/Image
           cp "$OUT/System.map" artifact/System.map
           cp "$OUT/.config" artifact/config
+          cp "$OUT/modules.builtin" "$OUT/modules.order" artifact/ 2>/dev/null || true
+          tar -czf artifact/modules.tar.gz -C "$STAGE" .
+          echo "built modules ($(find "$STAGE" -name '*.ko' | wc -l)):"
+          find "$STAGE" -name '*.ko' -printf '%P\n' | sort
           ls -lh artifact
           grep -E '^CONFIG_(LOCALVERSION|DEBUG_INFO_BTF|LTO_CLANG_FULL|LTO_CLANG_THIN|CFI_CLANG|KSU|KSU_SUSFS|KPM)=' "$OUT/.config"
 
