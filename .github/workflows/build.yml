@@ -134,7 +134,7 @@ jobs:
       - name: Upload Image
         uses: actions/upload-artifact@v4
         with:
-          name: gki-5.10.269-AFX-android12-Image
+          name: gki-5.10.269-android12-A-F-X-4k-Image
           path: artifact/*
           if-no-files-found: error
           retention-days: 30
