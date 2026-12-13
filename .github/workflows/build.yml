@@ -25,18 +25,14 @@ jobs:
           sudo apt-get clean
           df -h /
 
-      - name: Set up swap
+      - name: Set up 20G swap
         run: |
-          avail=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
-          swap=$((avail - 18))
-          if [ "$swap" -gt 8 ]; then swap=8; fi
-          if [ "$swap" -lt 2 ]; then swap=2; fi
-          echo "available=${avail}G swap=${swap}G"
-          sudo fallocate -l "${swap}G" /swapfile || \
-            sudo dd if=/dev/zero of=/swapfile bs=1M count=$((swap * 1024))
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          sudo rm -f /swapfile_ci
+          sudo fallocate -l 20G /swapfile_ci || \
+            sudo dd if=/dev/zero of=/swapfile_ci bs=1M count=20480
+          sudo chmod 600 /swapfile_ci
+          sudo mkswap /swapfile_ci
+          sudo swapon /swapfile_ci
           free -h
           df -h /
 
